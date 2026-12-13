@@ -53,7 +53,7 @@ If they can, a model can give consumers, apps and retailers a processing signal 
 - **82%** of products labelled *"No artificial flavors"* are ultra-processed: some health claims mislead consumers.
 - The **Nutrition Facts panel carries most of the signal**; front-of-package claims add only a small gain.
 
-![UPF rate by claim](images/upf_rate_by_claim.png)
+![UPF rate by claim](upf_rate_by_claim.png)
 
 ---
 
@@ -98,11 +98,11 @@ If they can, a model can give consumers, apps and retailers a processing signal 
 
 ROC curves from 5-fold cross-validated predictions (50,000-product sample):
 
-![ROC curves of all models](images/roc_curves_all_models.png)
+![ROC curves of all models](roc_curves_all_models.png)
 
 Cross-validated ROC AUC of every model tested, from a majority-class baseline to ensembles:
 
-![Model comparison by ROC AUC](images/model_comparison_roc_auc.png)
+![Model comparison by ROC AUC](model_comparison_roc_auc.png)
 
 | Model | CV ROC AUC |
 |:--|:--:|
@@ -118,7 +118,7 @@ Cross-validated ROC AUC of every model tested, from a majority-class baseline to
 
 Permutation importance on the test set shows that **sugars, sodium and carbohydrates** carry most of the signal, while the claims contribute a small part.
 
-![Permutation importance](images/permutation_importance.png)
+![Permutation importance](permutation_importance.png)
 
 ---
 
