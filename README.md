@@ -170,7 +170,4 @@ Tree ensembles beat linear models by about **0.15 ROC AUC**, because the relatio
 
 Final project for **BA810 Supervised Machine Learning**, Boston University Questrom School of Business (Fall 2026).
 
-- **Filip Handjiski**: data loading and cleaning, target construction, descriptive analysis
-- **Muhammad Rafi**: feature engineering, data splits, preprocessing pipeline, first models
-- **Alice Yen**: decision trees, random forest, tuning methods, model comparison
-- **Sanjana Tanna**: experiments, cost-sensitive thresholds, final evaluation, interpretation
+- **Filip Handjiski**, **Muhammad Rafi**, **Alice Yen**, **Sanjana Tanna**
