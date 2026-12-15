@@ -5,147 +5,152 @@
 ![pandas](https://img.shields.io/badge/pandas-Data-150458?logo=pandas&logoColor=white)
 ![Colab](https://img.shields.io/badge/Google%20Colab-Notebook-F9AB00?logo=googlecolab&logoColor=white)
 
-A supervised machine learning project that predicts whether a U.S. grocery product is **ultra-processed** using only the information printed on its package: the **Nutrition Facts panel** and **front-of-package claims**.
+A supervised machine learning project that predicts whether a U.S. grocery product is **ultra-processed (NOVA group 4)** using only what is printed on the package: the **Nutrition Facts panel** and **front-of-package claims**.
 
-> **Final model:** Random Forest Classifier · **Test ROC AUC: 0.922** · **98% of ultra-processed products identified** at a cost-tuned cutoff
+| Final model | Test ROC AUC | UPF products caught | Error cost vs. baseline | Products it can newly score |
+|:--:|:--:|:--:|:--:|:--:|
+| Random Forest | **0.922** (95% CI 0.920–0.924) | **98.3%** | **−39%** | **490,984** |
 
 ---
 
-## Table of Contents
-- [Business Problem](#business-problem)
-- [Key Results](#key-results)
-- [Data](#data)
-- [Approach](#approach)
-- [Model Comparison](#model-comparison)
-- [What the Model Learned](#what-the-model-learned)
-- [Business Implications](#business-implications)
-- [Limitations](#limitations)
-- [Skills Demonstrated](#skills-demonstrated)
-- [Repository Structure](#repository-structure)
-- [How to Run](#how-to-run)
-- [Team](#team)
+## Contents
+[Business problem](#business-problem) · [Key results](#key-results) · [Data](#data) · [Approach](#approach) · [Model comparison](#model-comparison) · [What the model learned](#what-the-model-learned) · [Business impact](#business-impact) · [Limitations](#limitations) · [Skills](#skills-demonstrated) · [Repository](#repository-structure) · [Team](#team)
 
 ---
 
 ## Business Problem
 
-Ultra-processed foods (NOVA group 4) make up a large share of the U.S. diet, yet most shoppers cannot tell which products are ultra-processed. The NOVA classification is assigned from a product's **ingredient list**, but about **604,000 U.S. products (60%)** in the Open Food Facts database have no NOVA group because that list is missing.
+Ultra-processed foods make up a large share of the U.S. diet, yet shoppers cannot see a product's processing level on the package. The NOVA classification is computed from the **ingredient list**, but **603,693 U.S. products (about 60%)** in the Open Food Facts database have no NOVA group because that list is missing.
 
 **Question:** Can the Nutrition Facts and front-of-package claims alone tell us whether a U.S. grocery product is ultra-processed?
-
-If they can, a model can give consumers, apps and retailers a processing signal for products that have none today.
 
 ---
 
 ## Key Results
 
-| Metric (held-out test set, 74,534 products) | Value |
-|:--|:--:|
-| ROC AUC | **0.922** |
-| Accuracy (cutoff 0.5) | 86.4% |
-| Balanced accuracy (cutoff 0.5) | 0.807 |
-| Recall of ultra-processed products (cost-tuned cutoff 0.34) | **98.3%** |
-| Average error cost vs. "always predict UPF" baseline | **0.181 vs. 0.299 (about 40% lower)** |
-| ROC AUC drop on brands never seen in training | below 0.01 |
+**Final test set** (74,534 products, used once):
+
+| Metric | Cutoff 0.5 | Cost-tuned cutoff 0.34 |
+|:--|:--:|:--:|
+| ROC AUC | 0.922 | 0.922 |
+| Accuracy | 86.4% | 84.3% |
+| Recall (UPF caught) | 94.8% | **98.3%** |
+| Precision | 87.0% | 82.6% |
+| Average error cost (baseline 0.299) | 0.209 | **0.181** |
+
+- Test ROC AUC (0.922) matches cross-validation (0.918), so model selection **did not overfit**.
+- Average precision (area under the precision–recall curve): **0.961**.
+- On **brands never seen in training**, ROC AUC dropped by at most **0.008**.
+
+![Confusion matrices on the test set](confusion_matrices.png)
 
 **Headline findings**
 - **70%** of labelled U.S. products are ultra-processed.
-- **82%** of products labelled *"No artificial flavors"* are ultra-processed: some health claims mislead consumers.
-- The **Nutrition Facts panel carries most of the signal**; front-of-package claims add only a small gain.
+- **82%** of products claiming *"No artificial flavors"* are ultra-processed, while "Organic" and "Non-GMO" products are less likely to be. Some claims mislead.
+- **Sugars, sodium and carbohydrates** are the strongest signals; claims add only a small gain.
 
-![UPF rate by claim](upf_rate_by_claim.png)
+![UPF rate by front-of-package claim](upf_rate_by_claim.png)
 
 ---
 
 ## Data
 
-- **Source:** [Open Food Facts](https://world.openfoodfacts.org/), a free, open, crowd-sourced food product database (ODbL license).
-- **Scope:** U.S. products with a NOVA group, after cleaning: **372,669 products**.
-- **Target:** `1` = ultra-processed (NOVA 4), `0` = NOVA 1–3. Class balance: 70% / 30%.
-- **Features (18):** 8 nutrients per 100 g (energy, fat, saturated fat, carbohydrates, sugars, fiber, protein, sodium), 9 claim flags (Organic, Gluten-free, Non-GMO, Vegan, Vegetarian, Kosher, No artificial flavors, No preservatives, No added sugar) and an "any claim" indicator.
+| | |
+|:--|:--|
+| **Source** | [Open Food Facts](https://world.openfoodfacts.org/): open, crowd-sourced food product database (ODbL) |
+| **Sample** | 372,669 U.S. products with a NOVA group, after cleaning (298,135 train / 74,534 test, stratified) |
+| **Target** | 1 = ultra-processed (NOVA 4), 0 = NOVA 1–3 · class balance 70 / 30 |
+| **Features (18)** | 8 nutrients per 100 g + 9 claim flags + an "any claim" indicator |
 
-> The raw dataset is several GB and is not included in this repository. Download it from Open Food Facts.
+> The raw file is several GB and is not included here. Download it from Open Food Facts.
 
 ---
 
 ## Approach
 
-**1. Data loading and cleaning**
-- Read the multi-GB raw file in chunks with pandas, keeping U.S. products and 17 relevant columns.
-- Removed duplicates, set physically impossible values to missing (e.g., more than 100 g of a nutrient per 100 g, sugars above total carbohydrates), converted sodium to mg, and dropped products with no nutrition data.
+**1. Data engineering**
+- Loaded the multi-GB raw file in 200,000-row chunks, filtered to U.S. products and 17 relevant columns.
+- Removed duplicates and set impossible values to missing (more than 100 g per 100 g, sugars above carbohydrates, saturated fat above total fat, energy above 900 kcal), converted sodium to mg, and dropped products with no nutrition data.
 
-**2. Feature engineering**
-- Turned the free-text claims field into 0/1 claim flags with keyword matching, grouping synonyms (e.g., "Organic" and "USDA Organic").
-- **Excluded the ingredient list** to prevent data leakage, since NOVA is computed from it.
-- Tested the product category separately: it adds +0.016 ROC AUC but may leak how NOVA is assigned, so it is left out of the final model.
+**2. Feature engineering and leakage control**
+- Turned the free-text claims field into 0/1 flags with keyword matching, grouping synonyms (e.g., "Organic" / "USDA Organic"), plus a `has_any_label` indicator.
+- **Excluded the ingredient list**, because NOVA is computed from it.
+- Tested product category separately: +0.016 ROC AUC, but it is not printed on the package and may leak how NOVA is assigned, so it stays out of the final model.
+- Compared feature groups: nutrients only 0.897 → + claims 0.900 → + missing-value flags 0.901 (dropped as no real gain).
 
-**3. Modeling framework**
-- Stratified train/test split; all preprocessing (imputation, log transforms, scaling) inside **scikit-learn pipelines** to avoid leakage.
-- **Stratified 5-fold cross-validation**, plus a **grouped split by brand** (`GroupKFold`) to check that the model generalizes to unseen brands.
-- Models judged by **ROC AUC** and **balanced accuracy**, because accuracy and F1 are misleading when 70% of products are UPF.
+**3. Validation framework**
+- All preprocessing (median imputation, log transform, scaling) inside **scikit-learn pipelines**.
+- **Stratified 5-fold cross-validation** plus a **brand-grouped split** (`GroupKFold`) to test generalization to unseen brands.
+- Models judged by **ROC AUC** and **balanced accuracy**, since accuracy and F1 look good for any model that predicts "UPF" often.
 
-**4. From decision trees to a random forest**
-- Grew decision trees and applied **cost-complexity pruning**, tuning `ccp_alpha` by cross-validation to balance bias and variance. The unpruned tree scored 1.00 on training but 0.80 on validation; pruning raised validation ROC AUC to 0.86 with about 9,400 nodes instead of 78,600.
-- Combined many trees into a **random forest**, tuned with grid, random and halving search, and selected it as the final model by cross-validated ROC AUC.
+**4. From pruned decision trees to a random forest**
+- An unpruned decision tree scored 1.00 on training but 0.80 on validation: clear overfitting.
+- **Cost-complexity pruning**, with `ccp_alpha` tuned by cross-validation, raised validation ROC AUC to **0.860** and cut the tree from ~78,600 to ~9,400 nodes.
+- A **random forest** of bootstrapped trees then reduced variance further and reached **0.918** cross-validated ROC AUC. It was tuned with grid, random and halving search and selected as the final model.
 
-**5. Cost-sensitive decision threshold**
-- Missing an ultra-processed product was treated as 3× as costly as a false alarm.
-- Tuned the cutoff with `TunedThresholdClassifierCV` instead of class weights, which worked against the cost structure. The cost-tuned cutoff of 0.34 catches 98.3% of UPF products.
+![Bias–variance tradeoff when pruning the tree](pruning_bias_variance.png)
+
+**5. Cost-sensitive decisions**
+- Missing an ultra-processed product was treated as **3× as costly** as a false alarm.
+- `class_weight='balanced'` made the cost worse (0.251 → 0.415) because it pushes predictions toward the minority class.
+- Tuning the **decision threshold** on cross-validated predictions instead set the cutoff at **0.34**, cutting the forest's cost from 0.216 to 0.186 on training folds and to **0.181 on the test set**.
+
+**6. Robustness checks**
+- **Missing values:** median, iterative and native-NaN handling differed by at most 0.003 ROC AUC.
+- **Confidence:** 95% bootstrap interval for test ROC AUC (200 resamples): 0.920–0.924.
 
 ---
 
 ## Model Comparison
 
-ROC curves from 5-fold cross-validated predictions (50,000-product sample):
+Every model was evaluated on the same folds, from a majority-class baseline to ensembles.
 
-![ROC curves of all models](roc_curves_all_models.png)
+![Cross-validated ROC AUC for every model](model_comparison_roc_auc.png)
 
-Cross-validated ROC AUC of every model tested, from a majority-class baseline to ensembles:
+![ROC curves of the main models](roc_curves_all_models.png)
 
-![Model comparison by ROC AUC](model_comparison_roc_auc.png)
-
-| Model | CV ROC AUC |
-|:--|:--:|
-| Majority-class baseline | 0.500 |
-| Logistic regression (Ridge / Lasso) | 0.771 |
-| Decision tree, cost-complexity pruned | 0.860 |
-| Gradient boosting | 0.900 |
-| **Random forest (final model)** | **0.918** |
+Tree ensembles beat linear models by about **0.15 ROC AUC**, because the relationship between nutrients and processing is non-linear.
 
 ---
 
 ## What the Model Learned
 
-Permutation importance on the test set shows that **sugars, sodium and carbohydrates** carry most of the signal, while the claims contribute a small part.
+- **Permutation importance:** sugars (0.083), sodium (0.079) and carbohydrates (0.078) drive predictions; all claims together contribute 0.015.
+- **Partial dependence:** for fat and protein, the chance of UPF rises and then falls: oils, nuts and plain meat are rarely ultra-processed. A simple rule like "more fat = more processed" does not hold.
+- **Error analysis:** errors concentrate in mixed categories such as salted snacks (32% error rate), groceries (30%) and plant-based beverages (28%). The correlation between a category's error rate and how evenly it is split between UPF and non-UPF products is **0.83**.
 
 ![Permutation importance](permutation_importance.png)
 
+![Partial dependence of the main nutrients](partial_dependence.png)
+
 ---
 
-## Business Implications
+## Business Impact
 
-- **Databases and apps:** the model can estimate a processing level for the ~604,000 U.S. products with no NOVA group, giving consumers a signal where none exists today.
-- **Retailers:** stores can screen product ranges for ultra-processed items and support healthier assortments and labelling.
+- **Open Food Facts and nutrition apps:** the model can score **490,984** U.S. products that have no NOVA group today, giving consumers a processing signal where none exists.
+- **Retailers:** screen product ranges for ultra-processed items and support healthier assortments and labelling.
 - **Regulators and brands:** health claims do not reliably indicate less processing, which raises questions about how claims are used on packaging.
 
 ---
 
 ## Limitations
 
-- At the cost-tuned cutoff, about **48.5% of non-UPF products are flagged** (false alarms), the price of catching 98% of UPF products.
-- Open Food Facts is crowd-sourced, so some entries are incomplete or noisy.
-- Products without a NOVA group may differ from the labelled ones (for example, more missing nutrients), so predictions for them are estimates and should be spot-checked.
-- Predicted probabilities are not calibrated.
+- At the cost-tuned cutoff, **48.5% of non-UPF products are flagged** as false alarms, the price of catching 98% of UPF products.
+- Unlabelled products differ from labelled ones (e.g., more missing nutrients, 84% with unknown category), so their scores are estimates and should be spot-checked.
+- Open Food Facts is crowd-sourced, so some entries are incomplete or noisy; predicted probabilities are not calibrated.
 
 ---
 
 ## Skills Demonstrated
 
-**Languages and libraries:** Python, pandas, NumPy, scikit-learn, Matplotlib, Google Colab
-
-**Machine learning:** supervised classification · feature engineering · scikit-learn pipelines and `ColumnTransformer` · data-leakage prevention · stratified and grouped (brand) cross-validation · decision trees with cost-complexity pruning · random forests and ensemble learning · bias–variance tradeoff · hyperparameter tuning (grid, random, halving and Bayesian search) · class imbalance handling · cost-sensitive threshold tuning · model interpretation (feature importance, permutation importance, partial dependence) · error analysis
-
-**Data engineering:** chunked loading of a multi-GB file · data cleaning and validation rules · unit conversion · missing-data analysis
+| Area | Skills |
+|:--|:--|
+| **Tools** | Python, pandas, NumPy, scikit-learn, Matplotlib, Google Colab |
+| **Data engineering** | Chunked loading of a multi-GB file, validation rules for impossible values, unit conversion, missing-data analysis |
+| **Modeling** | Feature engineering, pipelines and `ColumnTransformer`, leakage prevention, decision trees with cost-complexity pruning, random forests, bias–variance tradeoff |
+| **Validation and tuning** | Stratified and grouped cross-validation, grid / random / halving / Bayesian search, bootstrap confidence intervals |
+| **Decision making** | Class imbalance handling, cost matrix, threshold tuning (`TunedThresholdClassifierCV`) |
+| **Interpretation** | Permutation importance, partial dependence, error analysis |
 
 ---
 
@@ -153,28 +158,17 @@ Permutation importance on the test set shows that **sugars, sodium and carbohydr
 
 ```
 ├── README.md
-├── B1_07_Final_Notebook.ipynb    # full analysis: cleaning → EDA → modeling → evaluation
-└── images/
-    ├── upf_rate_by_claim.png
-    ├── roc_curves_all_models.png
-    ├── model_comparison_roc_auc.png
-    └── permutation_importance.png
+├── B1-07-Final_Notebook-2.ipynb   # full analysis: cleaning → EDA → modeling → evaluation
+└── *.png                          # figures used in this README
 ```
 
----
-
-## How to Run
-
-1. Download the U.S./world product export from [Open Food Facts](https://world.openfoodfacts.org/data).
-2. Open the notebook in Google Colab or Jupyter.
-3. Update the data path in the setup cell to point to your copy of the file.
-4. Run all cells. The full notebook takes about 2–3 hours, mainly for hyperparameter tuning.
+**To run:** download the product export from [Open Food Facts](https://world.openfoodfacts.org/data), open the notebook in Google Colab, update the data path in the setup cell, and run all cells (about 2–3 hours, mainly hyperparameter tuning).
 
 ---
 
 ## Team
 
-Built as the final project for **BA810 Supervised Machine Learning**, Boston University Questrom School of Business (Fall 2026).
+Final project for **BA810 Supervised Machine Learning**, Boston University Questrom School of Business (Fall 2026).
 
 - **Filip Handjiski**: data loading and cleaning, target construction, descriptive analysis
 - **Muhammad Rafi**: feature engineering, data splits, preprocessing pipeline, first models
